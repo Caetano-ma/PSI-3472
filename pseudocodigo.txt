@@ -1,4 +1,4 @@
-PSI3472 — Planejamento de Voos Nacionais com Algoritmo Genético
+PSI3472 — Planejamento de Voos Nacionais com Algoritmo Genético (Memético / Híbrido)
 Pseudocódigo do programa (corresponde ao notebook planejamento_voos.ipynb)
 =============================================================================
 
@@ -15,13 +15,13 @@ Parâmetros
   ESCALA_MIN = 1h            (passageiro, entre chegada e próxima partida)
   MAX_ESCALAS = 2
   P_ESPERA = 0,5             (espera geométrica na geração livre; sem máximo)
-  TAM_POPULACAO = 40         MAX_GERACOES = 500
-  N_ELITE = 2                FRACAO_REPRODUTORES = 0,10 (10% melhores = 4 de 40)
-  TAXA_CRUZAMENTO = 0,9      TAXA_MUTACAO = 0,04 (por aeronave)
-  (não há nº máximo de voos por aeronave nem espera máxima: a validação
-   decide o que é possível e a seleção decide o que é bom)
-  LIMIAR = 0,001             PACIENCIA = 30
-  P_REM = 100   P_TV = 1   P_AV = 5            (pesos da fitness)
+  TAM_POPULACAO = 12         MAX_GERACOES = 500
+  N_ELITE = 2                FRACAO_REPRODUTORES = 0,25 (25% melhores = 3 de 12)
+  TAXA_CRUZAMENTO = 0,9      TAXA_MUTACAO = 0,04 (antes de 100%) / 0,01 (após 100%)
+  N_MUTACOES_ORIENTADAS = 24 (antes de 100%) / 12 (após 100%)
+  LIMIAR = 1e-6              PACIENCIA = 15
+  PARAR_AO_ATENDER_TODOS = falso
+  P_REM = 100   P_TV = 1   P_AV = 5            (pesos do custo)
 
 Estruturas de dados (classes)
   GeneAeronave   base, trechos = [(destino, espera), ...]  (qualquer tamanho)
@@ -33,33 +33,45 @@ Estruturas de dados (classes)
   Alocacao       plano, grupos, remanescentes              → TAB_AP
   Avaliacao      fitness, custo e métricas (atendidos, tempos, voos, ocupação, ...)
 
+Chave de ordenação (lexicográfica)
+  CHAVE(av) = (av.remanescentes, av.custo)    # menor é melhor
+
 
 =============================================================================
 1. PROGRAMA PRINCIPAL — ALGORITMO_GENETICO
 =============================================================================
 
 rng ← Random(SEMENTE)
-genomas_gen ← []
-score_list_old ← nada
+genomas_gen ← [] ; AP_list ← nada ; AV_list ← nada ; score_list_old ← nada
 historico ← []
 
 para i ← 0 até MAX_GERACOES − 1:
-    genomas_gen      ← CRIA_GERACAO(genomas_gen, score_list_old, rng)
-    AP_list, AV_list ← CRIA_TABELAS(genomas_gen)
-    score_list_new   ← SCORE(AP_list, AV_list)
+    se i = 0:
+        genomas_gen      ← CRIA_GERACAO([], nada, rng)
+        AP_list, AV_list ← CRIA_TABELAS(genomas_gen)
+        score_list_new   ← SCORE(AP_list, AV_list)
+    senão:
+        elites ← os N_ELITE melhores índices por CHAVE(score_list_old)
+                 (preserva AP_list, AV_list e score_list já calculados)
+        genomas_gen      ← CRIA_GERACAO(genomas_gen, score_list_old, rng)
+        filhos_AP, filhos_AV ← CRIA_TABELAS(genomas_gen[N_ELITE .. fim])
+        filhos_sc        ← SCORE(filhos_AP, filhos_AV)
+        AP_list ← elites_AP + filhos_AP ; AV_list ← elites_AV + filhos_AV
+        score_list_new ← elites_sc + filhos_sc
 
-    historico[i] ← maior fitness, fitness média, menor fitness e
-                   métricas do melhor indivíduo da geração i
+    melhor ← indivíduo de menor CHAVE(s) em score_list_new
+    historico[i] ← métricas de melhor, fitness média/máxima/pior e contadores
 
-    se i ≥ PACIENCIA e
-       historico[i].melhor − historico[i − PACIENCIA].melhor ≤ LIMIAR:
-        fit ← verdadeiro                       # convergiu
-        pare
+    se PARAR_AO_ATENDER_TODOS e melhor.remanescentes = 0: pare
+    se melhor.remanescentes = 0 e melhor.custo ≤ CUSTO_IDEAL:
+        fit ← verdadeiro ; pare                # ótimo teórico certificado (score 10)
+    se i ≥ PACIENCIA e melhor.remanescentes = 0 e historico[i − PACIENCIA].remanescentes = 0:
+        se historico[i].melhor − historico[i − PACIENCIA].melhor ≤ LIMIAR:
+            fit ← verdadeiro ; pare            # convergiu
 
     score_list_old ← score_list_new
 
-best ← índice do maior fitness em score_list_new
-        # por causa do elitismo, é o melhor de todas as gerações
+best ← índice de menor CHAVE(s) em score_list_new
 MOSTRA_TABELA(AP_list[best])
 desenha os gráficos de evolução a partir de historico
 
@@ -68,27 +80,28 @@ desenha os gráficos de evolução a partir de historico
 2. CRIA_GERACAO(genomas, score_list, rng)                  [Seção 4.4]
 =============================================================================
 
-se genomas está vazia:                         # 1ª geração
+se genomas está vazia:                         # 1ª geração (100% aleatória)
     devolve [GENOMA_ALEATORIO(rng) repetido TAM_POPULACAO vezes]
-             # cada genoma já sai válido (genes validados um a um)
 
-fitness ← [s.fitness para cada s em score_list]
-ordem   ← índices de genomas em ordem decrescente de fitness
+ordem ← índices em ordem crescente de CHAVE(score_list[k])
+nova  ← [genomas[ordem[0]], ..., genomas[ordem[N_ELITE − 1]]]   # elitismo
+reprodutores ← SELECAO_TRUNCAMENTO(score_list)                  # 25% melhores (3 de 12)
 
-nova ← [genomas[ordem[0]], ..., genomas[ordem[N_ELITE − 1]]]     # elitismo
-reprodutores ← SELECAO_TRUNCAMENTO(fitness)                      # os 10% melhores
+ja_100 ← (score_list[ordem[0]].remanescentes = 0)
+taxa_mut   ← TAXA_MUTACAO_POS100          se ja_100 senão TAXA_MUTACAO
+n_orient   ← N_MUTACOES_ORIENTADAS_POS100 se ja_100 senão N_MUTACOES_ORIENTADAS
 
 enquanto tamanho(nova) < TAM_POPULACAO:
-    pai ← genomas[sorteia um de reprodutores]    # chance igual, com reposição:
-    mae ← genomas[sorteia um de reprodutores]    # pai e mãe podem ser o mesmo
+    pai ← genomas[sorteia um de reprodutores]    # chance igual, com reposição
+    mae ← genomas[sorteia um de reprodutores]
     se rng.aleatorio() < TAXA_CRUZAMENTO:
         filho ← CRUZAMENTO_UNIFORME(pai, mae, rng)
     senão:
         filho ← cópia de pai
-    filho ← MUTACAO(filho, rng)
-    se VALIDAR_GENOMA(filho) tem violações:      # etapa de validação
-        descarta filho                           # inviável: gera outro no lugar
-        continua
+    filho ← MUTACAO_LIVRE(filho, rng, taxa_mut)          # reverte apenas genes inválidos
+    filho ← MUTACAO_ORIENTADA(filho, rng, n_orient)      # 4 etapas orientadas ao problema
+    se VALIDAR_GENOMA(filho) tem violações:              # proteção final
+        descarta filho ; continua
     nova.adiciona(filho)
 
 devolve nova
@@ -97,35 +110,15 @@ devolve nova
 -----------------------------------------------------------------------------
 2.1 GENOMA_ALEATORIO(rng)                                   [Seção 1.4]
 -----------------------------------------------------------------------------
-Os genes são sorteados sem regra nenhuma e passam pela validação. Só ~1 em
-cada 4 sai válido, então o genoma é montado gene a gene (descartar o genoma
-inteiro a cada gene inválido exigiria acertar os 400 de uma vez: chance ≈ 0).
-
 genoma ← []
 enquanto tamanho(genoma) < N_AERONAVES:
-    g ← GENE_LIVRE(rng)
+    g ← GENE_LIVRE(rng)                         # sorteio livre de base, destinos e espera geométrica
     se VERIFICAR_GENE(g) tem violações: descarta g ; continua
     genoma.adiciona(g)
 devolve genoma
 
 
-GENE_LIVRE(rng)                             # sorteio sem nenhuma restrição
-    base ← sorteia entre os 14 aeroportos
-    trechos ← []
-    repetir:
-        s ← sorteia entre {14 aeroportos, "fim do dia"}   (chance igual)
-        se s = "fim do dia": pare
-        trechos.adiciona((s, ESPERA_ALEATORIA(rng)))      # s pode ser o aeroporto atual
-    devolve GeneAeronave(base, trechos)
-
-
-ESPERA_ALEATORIA(rng)                       # geométrica, sem máximo
-    k ← 0
-    enquanto rng.aleatorio() ≥ P_ESPERA: k ← k + 1
-    devolve k                               # 0 h: 50%, 1 h: 25%, 2 h: 12,5%, ...
-
-
-VERIFICAR_GENE(gene) → lista de violações   # leis da física
+VERIFICAR_GENE(gene) → lista de violações       # leis da física
     erros ← []
     local ← base ; disponivel ← PRIMEIRA_DECOLAGEM
     para cada (destino, espera) em trechos:
@@ -139,198 +132,74 @@ VERIFICAR_GENE(gene) → lista de violações   # leis da física
     devolve erros
 
 
-VALIDAR_GENOMA(genoma) → lista de violações
-    se tamanho(genoma) ≠ N_AERONAVES: devolve ["nº de genes errado"]
-    devolve a junção de VERIFICAR_GENE(g) para cada gene g do genoma
+-----------------------------------------------------------------------------
+2.2 SELECAO_TRUNCAMENTO(score_list) e CRUZAMENTO_UNIFORME   [Seção 4.3]
+-----------------------------------------------------------------------------
+SELECAO_TRUNCAMENTO(score_list):
+    n ← máximo(2, arredonda(FRACAO_REPRODUTORES × tamanho(score_list)))
+    devolve os n primeiros índices em ordem crescente de CHAVE(score_list[i])
+
+CRUZAMENTO_UNIFORME(pai, mae, rng):
+    para k ← 1 até N_AERONAVES:
+        filho[k] ← pai[k] com prob. 0,5, senão mae[k]
+    devolve filho
 
 
 -----------------------------------------------------------------------------
-2.2 SELECAO_TRUNCAMENTO(fitness)                            [Seção 4.3]
+2.3 MUTACAO_LIVRE e MUTACAO_ORIENTADA                       [Seção 4.4]
 -----------------------------------------------------------------------------
-Só os melhores reproduzem. Pai e mãe são depois sorteados desse grupo com
-reposição (CRIA_GERACAO), então cada reprodutor tem 25% de chance por sorteio.
+MUTACAO_LIVRE(genoma, rng, taxa):
+    para cada gene g do genoma:
+        se rng.aleatorio() < taxa:
+            cand ← MUTAR_GENE(g, rng)           # base, inserir, destino, espera ou remover
+            se VERIFICAR_GENE(cand) vazia: g ← cand     # reverte só se inválido
+    devolve genoma
 
-n ← máximo(2, arredonda(FRACAO_REPRODUTORES × tamanho(fitness)))   # 40 → 4
-ordem ← índices em ordem decrescente de fitness
-devolve ordem[0 .. n − 1]
+MUTACAO_ORIENTADA(genoma, rng, max_mutacoes):
+    aloc ← ALOCAR_PASSAGEIROS(DECODIFICAR(genoma))      # fotografia provisória do filho
+    usados ← ∅
 
+    # Etapa 1 — poda de voos vazios nas extremidades e duplos vazios
+    para cada aeronave (i, g, av):
+        remove sufixo de voos vazios, remove prefixo de voos vazios (ajustando base),
+        e encurta pares consecutivos de voos vazios (A→B→A removido; A→B→C vira A→C)
 
------------------------------------------------------------------------------
-2.3 CRUZAMENTO_UNIFORME(pai, mae, rng)                      [Seção 4.3]
------------------------------------------------------------------------------
-A unidade de troca é o gene inteiro de uma aeronave (rota do dia). Como os
-pais são válidos, o cruzamento sozinho não gera filho inválido; a mutação pode.
+    # Etapa 2 — criar voos diretos para demanda remanescente
+    enquanto mutações < max_mutacoes e houver pares com remanescentes > 0:
+        sorteia par (o, d) proporcionalmente aos remanescentes
+        escolhe aeronave ainda não usada que minimize
+            (perda de embarques, nº de trechos extras, horas extras, avião parado, voos cortados),
+            compactando esperas ociosas no prefixo se necessário
+        atualiza gene se válido e desconta até CAPACIDADE do déficit estimado
 
-filho ← []
-para k ← 1 até N_AERONAVES:
-    se rng.aleatorio() < 0,5:  filho[k] ← pai[k]
-    senão:                     filho[k] ← mae[k]
-devolve filho
+    # Etapa 3 — converter passageiros com escala em voos diretos (perda = 0)
+    enquanto mutações < max_mutacoes e houver pares com passageiros em escala:
+        sorteia par (o, d) proporcionalmente aos passageiros com escala
+        propõe voo direto exigindo perda = 0 (não cria novos remanescentes)
 
+    # Etapa 4 — eliminar voos vazios intermediários usando aeronaves ociosas
+    se não há remanescentes nem escalas no snapshot e mutações < max_mutacoes:
+        para cada aeronave com voo vazio intermediário (enquanto houver aeronave ociosa):
+            divide o gene em prefixo (antes do vazio) e sufixo (após o vazio, com base ajustada),
+            alocando o sufixo em uma aeronave ociosa da frota (se ambos válidos)
 
------------------------------------------------------------------------------
-2.4 MUTACAO(genoma, rng)                                    [Seção 4.4]
------------------------------------------------------------------------------
-para cada gene g do genoma:
-    se rng.aleatorio() < TAXA_MUTACAO:
-        g ← MUTAR_GENE(g, rng)              # devolve gene novo; não altera o original
-devolve genoma
-
-
-MUTAR_GENE(gene, rng)                       # mutação livre: não olha a física
-    n ← nº de trechos do gene
-    tipo ← sorteia entre {base, inserir}  ∪  ({destino, espera, remover} se n > 0)
-
-    caso tipo:
-      base:      base ← sorteia entre os 14 aeroportos
-      inserir:   i ← sorteia posição em [0, n]
-                 insere (sorteia aeroporto, ESPERA_ALEATORIA) na posição i
-      destino:   i ← sorteia trecho ; destino do trecho i ← sorteia aeroporto
-      espera:    i ← sorteia trecho ; espera do trecho i ← ESPERA_ALEATORIA
-      remover:   i ← sorteia trecho ; remove o trecho i
-    devolve GeneAeronave(base, trechos)
-    # se o resultado violar a física, o filho inteiro é descartado em CRIA_GERACAO
+    devolve filho
 
 
 =============================================================================
-3. CRIA_TABELAS(genomas)                                    [Seção 2.5]
+3. CRIA_TABELAS, ALOCADOR E SCORE                           [Seções 1–3]
 =============================================================================
 
-AV_list ← [DECODIFICAR(g) para cada genoma g]               # TAB_AV
-AP_list ← [ALOCAR_PASSAGEIROS(p) para cada plano p em AV_list]   # TAB_AP
-devolve AP_list, AV_list
+DECODIFICAR(genoma) → Plano (TAB_AV, TAB_PV, TAB_MV)
+    calcula partida = disponivel + espera, chegada = partida + TV[local][destino],
+    disponivel = chegada + TURNAROUND; indexa voos por trecho ordenados por partida.
 
+ALOCAR_PASSAGEIROS(plano) → Alocacao (TAB_AP)
+    Parte 1: enche voos diretos de cada par O-D em ordem de partida.
+    Parte 2: nas vagas restantes, aloca 1 escala e depois 2 escalas (busca em largura
+             com índice binário de disponibilidade e poda por Floyd–Warshall).
 
------------------------------------------------------------------------------
-3.1 DECODIFICAR(genoma) → Plano                             [Seção 1.3]
------------------------------------------------------------------------------
-voos ← []
-para cada aeronave a (com seu gene) do genoma:
-    local ← gene.base ; disponivel ← PRIMEIRA_DECOLAGEM
-    para cada (destino, espera) em gene.trechos:
-        partida ← disponivel + espera            # genoma já validado: não há o que corrigir
-        chegada ← partida + TV[local][destino]
-        cria Voo(a, local → destino, partida, chegada) e adiciona em voos
-        local ← destino
-        disponivel ← chegada + TURNAROUND
-indexa os voos por trecho (origem, destino), em ordem de partida
-devolve Plano(aeronaves, voos, voos_por_trecho)
-
-
------------------------------------------------------------------------------
-3.2 ALOCAR_PASSAGEIROS(plano) → Alocacao                    [Seção 2.3]
------------------------------------------------------------------------------
-zera a ocupação de todos os voos
-vagas ← índice dos voos com vaga, por trecho, em ordem de partida
-restantes[o,d] ← DEMANDA[o,d] para cada par O-D
-grupos ← []
-
-EMBARCAR(par, rota, n):
-    para cada voo v da rota: v.ocupacao[par] += n ; vagas[v] −= n
-    grupos.adiciona(GrupoPax(par, rota, n))
-    restantes[par] −= n
-
-# Parte 1 — voos diretos
-para cada par (o, d):
-    para cada voo v de o → d com vaga, em ordem de partida:
-        se restantes[o,d] = 0: pare
-        EMBARCAR((o,d), [v], min(restantes[o,d], vagas[v]))
-
-# Parte 2 — escalas, usando as vagas que sobraram
-para k ← 1 até MAX_ESCALAS:
-    pendentes ← pares com restantes > 0, em ordem decrescente de restantes
-    para cada par (o, d) em pendentes:
-        enquanto restantes[o,d] > 0:
-            rota ← MELHOR_ROTA(o, d, k)
-            se rota não existe: pare
-            EMBARCAR((o,d), rota, min(restantes[o,d], menor vaga entre os voos da rota))
-
-remanescentes ← pares com restantes > 0          # contam como erro na fitness
-devolve Alocacao(plano, grupos, remanescentes)
-
-
-MELHOR_ROTA(o, d, k)
-    Rota de o até d com 1..k escalas, só com voos com vaga, de menor tempo de
-    viagem (chegada final − 1ª partida). MIN_H[a][b] = menor tempo possível de
-    a até b com escalas (Floyd-Warshall sobre a TAB_TV), usado só para podar.
-
-    candidatos ← cada voo v1 com vaga de o → m, m ≠ d,
-                 com limite_inferior = duração(v1) + ESCALA_MIN + MIN_H[m][d]
-    ordena candidatos por (limite_inferior, partida)
-    melhor ← nada ; melhor_t ← ∞
-    para cada v1 em candidatos:
-        se limite_inferior(v1) ≥ melhor_t: pare     # nenhum candidato restante bate o melhor
-        rota ← ROTA_MAIS_CEDO(v1, o, d, k, limite = v1.partida + melhor_t)
-        se rota existe:
-            melhor ← rota ; melhor_t ← chegada(rota) − v1.partida
-    devolve melhor
-
-
-ROTA_MAIS_CEDO(v1, o, d, k, limite)
-    Busca em largura, uma rodada por escala. Em cada aeroporto basta o primeiro
-    voo com vaga depois da escala mínima: um voo mais tarde nunca chega antes.
-
-    rotulo[v1.destino] ← v1.chegada                 # chegada mais cedo conhecida
-    fronteira ← [(v1.destino, v1.chegada, [v1])]
-    melhor ← nada
-    para rodada ← 1 até k:
-        nova ← []
-        para cada (a, cheg, rota) em fronteira:
-            t ← cheg + ESCALA_MIN
-            se t + MIN_H[a][d] ≥ limite: continue
-            proximos ← {d} se rodada = k, senão todos os aeroportos ≠ a
-            para cada p em proximos, p ≠ o:
-                v ← primeiro voo a → p com vaga e partida ≥ t
-                se v não existe: continue
-                se p = d e v.chegada < limite:
-                    limite ← v.chegada ; melhor ← rota + [v]
-                senão se p ≠ d e v.chegada < rotulo[p]
-                         e v.chegada + ESCALA_MIN + MIN_H[p][d] < limite:
-                    rotulo[p] ← v.chegada
-                    nova.adiciona((p, v.chegada, rota + [v]))
-        fronteira ← nova
-        se fronteira vazia: pare
-    devolve melhor
-
-
-=============================================================================
-4. SCORE(AP_list, AV_list)                                  [Seção 3.2]
-=============================================================================
-
-devolve [AVALIAR_ALOCACAO(ap) para cada ap em AP_list]
-
-
-AVALIAR_ALOCACAO(aloc) → Avaliacao                          [Seção 3.1]
-    atendidos     ← soma de n de todos os grupos
-    remanescentes ← demanda total − atendidos
-    T_viagem      ← soma, em todos os grupos, de n × (chegada final − 1ª partida)
-    T_voo_pax     ← soma, em todos os grupos, de n × (horas no ar)
-    H_aeronaves   ← soma das durações de todos os voos do plano
-
+AVALIAR_ALOCACAO(aloc) → Avaliacao
     custo   ← P_REM × remanescentes + P_TV × T_viagem + P_AV × H_aeronaves
     fitness ← 10 × (CUSTO_VAZIO − custo) / (CUSTO_VAZIO − CUSTO_IDEAL)
-              # score de 0 a 10: quanto mais perto de 10, melhor
-
-    CUSTO_VAZIO ← P_REM × demanda total                     # score 0: nenhum voo
-    CUSTO_IDEAL ← soma, em cada par (o,d), de                # score 10: mundo ideal,
-                  (P_TV × DEMANDA[o,d] + P_AV × ⌈DEMANDA[o,d]/200⌉) × TV[o][d]
-                  # todos em voo direto, com o mínimo de voos
-
-    devolve Avaliacao(fitness, custo, atendidos, remanescentes, T_viagem,
-                      T_voo_pax, nº de voos, aeronaves usadas, H_aeronaves,
-                      voos vazios, ocupação média)
-
-Hierarquia dos pesos: P_REM (100) > pior viagem (21 h) × P_TV + voo mais
-longo (6 h) × P_AV ⇒ atender um passageiro a mais sempre reduz o custo.
-
-
-=============================================================================
-5. MOSTRA_TABELA(aloc)                                      [Seção 2.5]
-=============================================================================
-
-exibe TAB_AP por grupo (faixa de cartões P000001–P000200, rota, escalas, horários)
-exibe amostra da TAB_AP por passageiro:
-      passageiroPPPPPP: [ (Orig)(Dest) ] [ vooVVVV | vooVVVV ]
-exibe TAB_AV  (voo, aeronave, origem, destino, partida, chegada, nº de passageiros)
-exibe TAB_PV  (por aeronave: base, nº de voos, horas de voo, sequência de voos)
-exibe TAB_MV  (nº de decolagens por aeroporto de origem × horário)
+    CUSTO_VAZIO = 24.200.000 (score 0) ; CUSTO_IDEAL = 675.550 (score 10)
