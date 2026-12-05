@@ -9,16 +9,17 @@
 | `figuras/` | Figuras usadas nos dois arquivos (PNG, 200 dpi) |
 
 O relatório e os slides seguem os itens pedidos no enunciado: enfoque, modelo do AG, números finais,
-gráficos de evolução, uso de IA e considerações. O código está anexado ao relatório (Anexo B).
+gráficos de evolução, uso de IA e considerações. O pseudocódigo está no Anexo A do relatório; o
+código-fonte é o notebook `planejamento_voos.ipynb` (não está mais anexado ao relatório).
 
-## O que falta completar na revisão
+## Revisão
 
-No relatório, os trechos a completar estão **destacados em amarelo**. Nos slides, aparecem como `[a completar]`.
-
-- [ ] Nomes e nº USP dos integrantes (capa do relatório e slide 1)
-- [ ] Seção 11 do relatório (uso de IA): confirmar se outras ferramentas foram usadas, descrever como foram
-      desenvolvidas as versões atuais das Seções 2 a 5 do notebook e registrar o que mudou na revisão
-- [ ] Slide 13 (uso de IA): completar a coluna "O que o grupo decidiu"
+- [x] Nomes e nº USP dos integrantes (capa do relatório e slide 1)
+- [x] Código: o notebook `planejamento_voos.ipynb` é enviado à parte na entrega (o enunciado pede o código
+      como anexo do relatório)
+- [x] Seção 11 do relatório (uso de IA): só o Claude Code foi usado; desenvolvimento das Seções 2 a 5 e
+      alterações da revisão registrados
+- [x] Slide 13 (uso de IA): coluna "O que o grupo decidiu" completa
 - [ ] Conferir as hipóteses da Seção 3.2 do relatório
 - [ ] Antes de entregar: inserir o sumário no Word (Referências › Sumário) e exportar o PDF final
 
