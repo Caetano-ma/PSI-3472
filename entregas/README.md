@@ -21,7 +21,7 @@ código-fonte é o notebook `planejamento_voos.ipynb` (não está mais anexado a
       alterações da revisão registrados
 - [x] Slide 13 (uso de IA): coluna "O que o grupo decidiu" completa
 - [x] Capa no modelo da Poli; Seção 2 enxuta; Seção 3.2 (hipóteses) removida; Seção 11 em um bloco só
-- [ ] Capa: conferir o nome completo do professor (o enunciado só traz "Marcio")
+- [x] Capa e slide 1: professor Marcio Lobo Neto; disciplina "PSI3472 - Sistemas Eletrônicos Inteligentes"
 - [ ] Antes de entregar: inserir o sumário no Word (Referências › Sumário) e exportar o PDF final
 
 ## De onde vêm os números
