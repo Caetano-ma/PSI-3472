@@ -20,7 +20,8 @@ código-fonte é o notebook `planejamento_voos.ipynb` (não está mais anexado a
 - [x] Seção 11 do relatório (uso de IA): só o Claude Code foi usado; desenvolvimento das Seções 2 a 5 e
       alterações da revisão registrados
 - [x] Slide 13 (uso de IA): coluna "O que o grupo decidiu" completa
-- [ ] Conferir as hipóteses da Seção 3.2 do relatório
+- [x] Capa no modelo da Poli; Seção 2 enxuta; Seção 3.2 (hipóteses) removida; Seção 11 em um bloco só
+- [ ] Capa: conferir o nome completo do professor (o enunciado só traz "Marcio")
 - [ ] Antes de entregar: inserir o sumário no Word (Referências › Sumário) e exportar o PDF final
 
 ## De onde vêm os números
